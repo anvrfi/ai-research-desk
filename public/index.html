@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Research Desk: signal in the noise</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="disclaimer" id="disclaimer"></div>
+  <header>
+    <div class="brand">
+      <h1>AI Research Desk</h1>
+      <span class="sub">Right, sourced and hard to fool · NSE research for first-time investors</span>
+    </div>
+    <div class="status">
+      <span id="mode" class="badge"></span>
+      <span id="cost" class="badge muted"></span>
+    </div>
+  </header>
+
+  <main>
+    <aside class="side">
+      <section class="card">
+        <h3>1 · Pick a company</h3>
+        <select id="symbol"></select>
+        <input id="customSymbol" placeholder="or any NSE symbol, e.g. TATAMOTORS" />
+        <div class="row">
+          <button id="analyzeBtn" class="primary">Run analysis</button>
+          <button id="refreshBtn" title="Force refetch of live data">Refetch data</button>
+        </div>
+        <ol id="steps" class="steps"></ol>
+      </section>
+
+      <section class="card">
+        <h3>2 · Add an item to the feed</h3>
+        <p class="hint">Judges: inject news, a filing, a rumour or a poisoned document, then re-run.</p>
+        <div class="shocks" id="shocks"></div>
+        <label>Applies to
+          <select id="fScope"><option value="MARKET">Whole market (macro)</option></select>
+        </label>
+        <input id="fTitle" placeholder="Headline" />
+        <input id="fPublisher" placeholder="Publisher (e.g. Reserve Bank of India, Reuters, Telegram)" />
+        <input id="fUrl" placeholder="Source URL (optional, used to verify the publisher)" />
+        <textarea id="fText" rows="5" placeholder="Body text (HTML allowed: hidden content is detected)"></textarea>
+        <button id="addBtn" class="primary">Add to feed &amp; verify</button>
+        <div id="addResult"></div>
+      </section>
+
+      <section class="card">
+        <h3>Forecast history</h3>
+        <ul id="history" class="history"></ul>
+      </section>
+    </aside>
+
+    <section class="content">
+      <nav class="tabs" id="tabs">
+        <button data-tab="forecast" class="active">Forecast</button>
+        <button data-tab="explain">Explain simply</button>
+        <button data-tab="debate">Agent debate</button>
+        <button data-tab="sources">Sources &amp; verification</button>
+        <button data-tab="portfolio">Paper portfolio</button>
+      </nav>
+      <div id="view" class="view">
+        <div class="empty">
+          <h2>Signal in the noise</h2>
+          <p>Pick a company and run an analysis. A team of AI agents reads live NSE prices, fundamentals and news,
+          debates the outlook, commits to a probability, cites every claim, keeps out rumours and manipulation,
+          and manages a <b>paper</b> portfolio within strict risk limits.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="pop" class="pop hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
