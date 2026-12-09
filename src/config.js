@@ -42,13 +42,28 @@ export const RATE_SENSITIVITY = {
   FMCG: -1.0, Pharma: -0.5, IT: -0.5, Market: -2.5,
 };
 
+// List prices in USD per 1M tokens, for cost reporting. `long` applies when one request's
+// prompt is over `longAbove` input tokens (Haiku 5.5 is tiered; the others are flat).
+export const PRICES = {
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, longAbove: 100_000, long: { input: 0.5, output: 2.5 } },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+  "claude-opus-5-5": { input: 4, output: 20 },
+};
+
 export const LLM = {
   model: process.env.DESK_MODEL || "claude-haiku-5-5",
   // Refusal fallbacks (server-side). Set DESK_FALLBACKS=off to disable.
   fallbacks: (process.env.DESK_FALLBACKS || "on") !== "off",
-  // USD per 1M tokens for cost reporting (claude-haiku-5-5 list price).
-  pricePerMTok: { input: 0.1, output: 0.5 },
 };
+
+// Cost of one request. Priced by the model that answered (a server-side fallback can differ
+// from LLM.model); a model missing from PRICES is priced at Opus rates as an upper estimate.
+export function costUSD(model, inputTokens, outputTokens) {
+  const p = PRICES[model] ?? PRICES["claude-opus-5-5"];
+  const r = p.longAbove && inputTokens > p.longAbove ? p.long : p;
+  return (inputTokens * r.input + outputTokens * r.output) / 1e6;
+}
+if (!PRICES[LLM.model]) console.warn(`No price listed for ${LLM.model}: cost is estimated at Opus 5.5 rates.`);
 
 export const DISCLAIMER =
   "Educational research only, not investment advice. AI forecasts are probabilities, not promises, and can be wrong. " +

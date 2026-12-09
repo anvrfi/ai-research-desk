@@ -75,7 +75,11 @@ Follow each provider's terms of use. This project uses the data for non-commerci
 
 ## Models and AI usage (declared as the rules require)
 
-* **Agents' LLM:** Anthropic **Claude Opus 5.5** (`claude-opus-5-5`) through the official `@anthropic-ai/sdk`, with structured outputs (`output_config.format`), per-agent `effort`, and server-side refusal fallbacks (`fallbacks: "default"`, which you can turn off with `DESK_FALLBACKS=off`). You can change the model with `DESK_MODEL`.
+* **Agents' LLM:** Anthropic Claude through the official `@anthropic-ai/sdk`, with structured outputs (`output_config.format`) and per-agent `effort`. The model is set with `DESK_MODEL`:
+  * **Default and deployed (Render):** **Claude Haiku 5.5** (`claude-haiku-5-5`), used when `DESK_MODEL` is unset and set explicitly in `render.yaml`. It is fast and low-cost, at about $0.01 per analysis.
+  * **Optional:** **Claude Opus 5.5** (`claude-opus-5-5`) with `DESK_MODEL=claude-opus-5-5`. It gives deeper debate and judging, at about $0.27 per analysis.
+  * Run cost in the UI is priced per request from the list prices in `src/config.js` (`PRICES`), using the model that actually answered. Haiku's higher rate for prompts over 100K tokens is included.
+  * Server-side refusal fallbacks (`fallbacks: "default"`) are on by default and can be turned off with `DESK_FALLBACKS=off`. Haiku 5.5 has no server-side fallback, so on Haiku a declined request stays declined. The desk then falls back to its rule-based agent for that step.
 * **AI coding assistant disclosure:** this project was built with the help of **Claude Code** (Anthropic's AI coding assistant), which wrote code under the team's direction during the hackathon.
 
 ## Run locally
@@ -91,6 +95,7 @@ npm test                    # Market Shock test suite
 
 `render.yaml` is included. Create a new **Blueprint** (or Web Service) from the repo, set `ANTHROPIC_API_KEY`, and deploy.
 Build command: `npm ci`; start command: `npm start`; health check: `/api/config`.
+The Blueprint sets `NODE_VERSION=22` and `DESK_MODEL=claude-haiku-5-5`. To deploy on Opus instead, change `DESK_MODEL` in `render.yaml` or in the Render dashboard. Note that a Blueprint sync puts the value from `render.yaml` back.
 Note: state is kept in memory with a best-effort `data/state.json`, so the free tier's disk resets on redeploy.
 
 ## API
@@ -110,4 +115,5 @@ Note: state is kept in memory with a best-effort `data/state.json`, so the free 
 * Exchange filings are not scraped automatically. NSE's website does not offer an open API, so filings enter through the feed and are trusted only if the link is on an official domain (`nseindia.com`, `bseindia.com`, `sebi.gov.in`, `rbi.org.in`, …).
 * News items are headline-level (the full article text is not fetched).
 * Sector rate sensitivities used in stress tests are desk assumptions, labelled as such, and never cited as facts.
+* Run cost in the UI is an estimate from list prices. It ignores any discounts on your account, and a model missing from `PRICES` is priced at Opus 5.5 rates. The billed amount is in Anthropic Console → Usage.
 * Probabilities are judgement-based and not yet back-tested. Each forecast stores its resolution date and starting price so it can be scored later.

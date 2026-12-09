@@ -2,7 +2,7 @@
 // If no credentials are configured the desk runs in "offline" mode with deterministic rule-based agents.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { LLM } from "./config.js";
+import { LLM, costUSD } from "./config.js";
 
 let client = null;
 export function llmEnabled() {
@@ -36,9 +36,10 @@ export async function callJSON({ system, user, schema, effort = "medium", maxTok
     else throw err;
   }
   usage.calls += 1;
-  usage.input += res.usage?.input_tokens || 0;
-  usage.output += res.usage?.output_tokens || 0;
-  usage.usd = (usage.input * LLM.pricePerMTok.input + usage.output * LLM.pricePerMTok.output) / 1e6;
+  const inTok = res.usage?.input_tokens || 0, outTok = res.usage?.output_tokens || 0;
+  usage.input += inTok;
+  usage.output += outTok;
+  usage.usd += costUSD(res.model || LLM.model, inTok, outTok);
 
   if (res.stop_reason === "refusal") throw new Error(`${tag}: model declined (${res.stop_details?.category ?? "unspecified"})`);
   if (res.stop_reason === "max_tokens") throw new Error(`${tag}: output truncated at max_tokens`);
