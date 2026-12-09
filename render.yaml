@@ -11,3 +11,7 @@ services:
         sync: false
       - key: NODE_VERSION
         value: "22"
+      - key: DESK_MODEL
+        value: "claude-haiku-5-5"
+      - key: DESK_FALLBACKS
+        value: "off"

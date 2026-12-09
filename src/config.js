@@ -43,11 +43,11 @@ export const RATE_SENSITIVITY = {
 };
 
 export const LLM = {
-  model: process.env.DESK_MODEL || "claude-opus-5-5",
+  model: process.env.DESK_MODEL || "claude-haiku-5-5",
   // Refusal fallbacks (server-side). Set DESK_FALLBACKS=off to disable.
   fallbacks: (process.env.DESK_FALLBACKS || "on") !== "off",
-  // USD per 1M tokens for cost reporting (claude-opus-5-5 list price).
-  pricePerMTok: { input: 4.0, output: 20.0 },
+  // USD per 1M tokens for cost reporting (claude-haiku-5-5 list price).
+  pricePerMTok: { input: 0.1, output: 0.5 },
 };
 
 export const DISCLAIMER =
