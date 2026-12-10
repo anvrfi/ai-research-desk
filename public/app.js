@@ -12,11 +12,58 @@ const api = async (url, opts) => {
 };
 
 let CFG = null, RUN = null, TAB = "forecast";
+const isPhone = () => matchMedia("(max-width: 767px)").matches;
+const isDesktop = () => matchMedia("(min-width: 1024px)").matches;
+const CLOSE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+
+// Table that becomes stacked cards on narrow screens. cols: [{ h, cls, lead, long }]; a cell is html or { html, cls }.
+const tbl = (cols, rows, empty = "None") => `<table class="rtable${cols.length >= 5 ? " wide" : ""}"><thead><tr>${cols.map((c) => `<th${c.cls ? ` class="${c.cls}"` : ""}>${c.h}</th>`).join("")}</tr></thead><tbody>${
+  rows.length
+    ? rows.map((r) => `<tr>${r.map((cell, i) => {
+        const c = cols[i], v = typeof cell === "object" && cell !== null ? cell : { html: cell };
+        const cls = [c.cls, c.lead && "lead", c.long && "long", v.cls].filter(Boolean).join(" ");
+        return `<td data-label="${esc(c.h.replace(/<[^>]+>/g, ""))}"${cls ? ` class="${cls}"` : ""}>${v.html}</td>`;
+      }).join("")}</tr>`).join("")
+    : `<tr><td colspan="${cols.length}" class="muted">${empty}</td></tr>`
+}</tbody></table>`;
+
+// ---------- drawer (feed + history, below 1024px) ----------
+let drawerReturn = null;
+function openDrawer() {
+  if (isDesktop()) return;
+  drawerReturn = document.activeElement;
+  $("#drawer").classList.add("open");
+  $("#scrim").hidden = false;
+  document.body.classList.add("drawer-open");
+  $("#menuBtn").setAttribute("aria-expanded", "true");
+  $("#drawerClose").focus();
+}
+function closeDrawer() {
+  if (!$("#drawer").classList.contains("open")) return;
+  $("#drawer").classList.remove("open");
+  $("#scrim").hidden = true;
+  document.body.classList.remove("drawer-open");
+  $("#menuBtn").setAttribute("aria-expanded", "false");
+  drawerReturn?.focus?.();
+}
+const hidePop = () => $("#pop").classList.add("hidden");
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { hidePop(); closeDrawer(); } });
+matchMedia("(min-width: 1024px)").addEventListener("change", (e) => { if (e.matches) closeDrawer(); });
+// Scroll the analysis into view on phones and tablets, where it sits below the picker.
+const showContent = () => { const c = $(".content"); if (!isDesktop() && c.getBoundingClientRect().top < 0 || (!isDesktop() && c.getBoundingClientRect().top > innerHeight * 0.6)) c.scrollIntoView({ behavior: "smooth", block: "start" }); };
 const docCache = new Map();
 
 async function init() {
   CFG = await api("/api/config");
   $("#disclaimer").textContent = "⚠ " + CFG.disclaimer;
+  $("#disclaimerMore").onclick = (e) => {
+    const open = $("#disclaimerBar").classList.toggle("expanded");
+    e.currentTarget.textContent = open ? "Show less" : "Read more";
+    e.currentTarget.setAttribute("aria-expanded", String(open));
+  };
+  $("#menuBtn").onclick = openDrawer;
+  $("#drawerClose").onclick = closeDrawer;
+  $("#scrim").onclick = closeDrawer;
   $("#mode").textContent = CFG.llm ? `Agents: ${CFG.model}` : "Offline rule-based mode (no API key)";
   updateCost(CFG);
   $("#symbol").innerHTML = CFG.universe.map((u) => `<option value="${u.symbol}">${esc(u.name)} · ${u.sector}</option>`).join("");
@@ -34,8 +81,15 @@ async function init() {
   $("#analyzeBtn").onclick = () => run(false);
   $("#refreshBtn").onclick = () => run(true);
   $("#addBtn").onclick = addItem;
-  $("#tabs").onclick = (e) => { if (e.target.dataset.tab) { TAB = e.target.dataset.tab; render(); } };
-  document.addEventListener("click", (e) => { if (!e.target.closest(".cite") && !e.target.closest(".pop")) $("#pop").classList.add("hidden"); });
+  $("#tabs").onclick = (e) => {
+    const b = e.target.closest("[data-tab]");
+    if (!b) return;
+    TAB = b.dataset.tab;
+    hidePop();
+    render();
+    showContent();
+  };
+  document.addEventListener("click", (e) => { if (!e.target.closest(".cite") && !e.target.closest(".pop")) hidePop(); });
   loadHistory();
 }
 
@@ -61,6 +115,7 @@ async function run(force) {
     if (j.status === "error") throw new Error(j.error);
     await openRun(j.runId);
     loadHistory();
+    showContent();
     updateCost(await api("/api/config"));
   } catch (e) {
     $("#steps").innerHTML += `<li class="err">Error: ${esc(e.message)}</li>`;
@@ -78,8 +133,10 @@ async function openRun(id) {
 
 async function loadHistory() {
   const runs = await api("/api/runs");
-  $("#history").innerHTML = runs.map((r) => `<li data-id="${r.id}"><span>${esc(r.name)} <span class="muted">${new Date(r.at).toLocaleTimeString()}</span></span><b>${pct(r.probability)} ${r.delta != null ? `<span class="${r.delta >= 0 ? "ok" : "no"}">${r.delta >= 0 ? "▲" : "▼"}${Math.abs(r.delta * 100).toFixed(0)}</span>` : ""}</b></li>`).join("") || `<li class="muted">No runs yet</li>`;
-  $("#history").onclick = (e) => { const li = e.target.closest("li[data-id]"); if (li) openRun(li.dataset.id); };
+  $("#history").innerHTML = runs.map((r) => `<li data-id="${r.id}" tabindex="0" role="button"><span>${esc(r.name)} <span class="muted">${new Date(r.at).toLocaleTimeString()}</span></span><b>${pct(r.probability)} ${r.delta != null ? `<span class="${r.delta >= 0 ? "ok" : "no"}">${r.delta >= 0 ? "▲" : "▼"}${Math.abs(r.delta * 100).toFixed(0)}</span>` : ""}</b></li>`).join("") || `<li class="muted">No runs yet</li>`;
+  const pick = async (li) => { closeDrawer(); await openRun(li.dataset.id); showContent(); };
+  $("#history").onclick = (e) => { const li = e.target.closest("li[data-id]"); if (li) pick(li); };
+  $("#history").onkeydown = (e) => { const li = e.target.closest("li[data-id]"); if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(li); } };
 }
 
 async function addItem() {
@@ -92,7 +149,7 @@ async function addItem() {
       <ul class="reasons">${d.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
       ${d.scope !== "MARKET" ? "" : `<div class="muted">Applies to every company.</div>`}
       <button class="primary" id="rerun">Re-run analysis now</button></div>`;
-    $("#rerun").onclick = () => { if (d.scope !== "MARKET") { $("#symbol").value = d.scope; $("#customSymbol").value = ""; } run(false); };
+    $("#rerun").onclick = () => { if (d.scope !== "MARKET") { $("#symbol").value = d.scope; $("#customSymbol").value = ""; } closeDrawer(); $("#picker").scrollIntoView({ behavior: "smooth" }); run(false); };
   } catch (e) {
     $("#addResult").innerHTML = `<div class="result no">${esc(e.message)}</div>`;
   } finally {
@@ -102,10 +159,12 @@ async function addItem() {
 
 // ---------- citations ----------
 const factById = (id) => RUN.facts.find((f) => f.id === id);
-const chips = (ids) => (ids || []).map((id) => `<span class="cite" data-f="${esc(id)}">${esc(id)}</span>`).join("");
+const chips = (ids) => (ids || []).map((id) => `<span class="cite" data-f="${esc(id)}" role="button" tabindex="0" aria-label="Show source for ${esc(id)}">${esc(id)}</span>`).join("");
 const inlineCites = (text) => esc(text).replace(/\[(F\d+(?:,\s*F\d+)*)\]/g, (_, ids) => chips(ids.split(/,\s*/)));
 
+document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".cite")) { e.preventDefault(); e.target.click(); } });
 document.addEventListener("click", (e) => {
+  if (e.target.closest("#popClose")) return hidePop();
   const c = e.target.closest(".cite");
   if (!c || !RUN) return;
   const f = factById(c.dataset.f);
@@ -118,16 +177,19 @@ document.addEventListener("click", (e) => {
       <div class="small">${esc(d?.title)} · ${esc((d?.publishedAt || "").slice(0, 10))} ${d?.url ? `· <a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">open source ↗</a>` : ""}</div></div>`;
   }).join("<hr>");
   const pop = $("#pop");
-  pop.innerHTML = `<div><b>${esc(f.id)}</b>: ${esc(f.claim)}</div><div class="small muted">support score ${f.support} · ${esc(f.category)} · ${esc(f.direction)}</div><hr>${html}`;
-  const r = c.getBoundingClientRect();
-  pop.style.left = Math.min(window.innerWidth - 440, r.left) + "px";
-  pop.style.top = Math.min(window.innerHeight - 260, r.bottom + 6) + "px";
+  pop.innerHTML = `<div class="pop-head"><b>Source for ${esc(f.id)}</b><button class="icon-btn" id="popClose" aria-label="Close source">${CLOSE_ICON}</button></div><div><b>${esc(f.id)}</b>: ${esc(f.claim)}</div><div class="small muted">support score ${f.support} · ${esc(f.category)} · ${esc(f.direction)}</div><hr>${html}`;
   pop.classList.remove("hidden");
+  pop.scrollTop = 0;
+  if (isPhone()) { pop.style.left = pop.style.top = ""; return; } // bottom sheet (CSS)
+  const r = c.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left)) + "px";
+  const below = r.bottom + 6, above = r.top - h - 6;
+  pop.style.top = (below + h <= innerHeight - 12 || above < 12 ? Math.max(12, Math.min(below, innerHeight - h - 12)) : above) + "px";
 });
 
 // ---------- views ----------
 function render() {
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === TAB));
+  document.querySelectorAll("#tabs button").forEach((b) => { const on = b.dataset.tab === TAB; b.classList.toggle("active", on); b.setAttribute("aria-selected", String(on)); });
   if (TAB === "portfolio") return renderPortfolio();
   if (!RUN) return;
   ({ forecast: renderForecast, explain: renderExplain, debate: renderDebate, sources: renderSources })[TAB]();
@@ -316,8 +378,7 @@ async function renderSources() {
       ${a.droppedPoints.length ? `<details><summary>Dropped unsourced arguments</summary><ul class="points small">${a.droppedPoints.map((r) => `<li>[${esc(r.where)}] ${esc(r.text)}</li>`).join("")}</ul></details>` : ""}
     </div>
     <div class="card"><h3>Verified facts (every claim above traces to these)</h3>
-      <table><tr><th>Id</th><th>Claim</th><th>Source passage</th><th>Direction</th></tr>
-      ${RUN.facts.map((f) => `<tr><td>${chips([f.id])}</td><td>${esc(f.claim)}</td><td class="small">${f.passage_ids.map(esc).join(", ")}</td><td>${esc(f.direction)}</td></tr>`).join("")}</table></div>
+      ${tbl([{ h: "Id", lead: true }, { h: "Claim", long: true }, { h: "Source passage", cls: "small" }, { h: "Direction" }], RUN.facts.map((f) => [chips([f.id]), esc(f.claim), f.passage_ids.map(esc).join(", "), esc(f.direction)]))}</div>
     <div class="card"><h3>Feed &amp; verification (${feed.length} items)</h3>
       ${feed.map((d) => `<div class="doc">
         <div><span class="status-pill ${d.status}">${d.status}</span> <span class="t">${esc(d.id)} · ${esc(d.title)}</span> ${used.has(d.id) ? `<span class="flag">used in run</span>` : ""}</div>
@@ -340,18 +401,15 @@ async function renderPortfolio() {
       <div><b>${pct(p.drawdown, 1)}</b>drawdown from peak</div><div><b>${pct(p.var95, 2)}</b>1-day 95% VaR</div></div>
       <p class="small muted">Sizing: quarter-Kelly on forecast edge (only if P(beat) ≥ 54%), scaled to 25% volatility, long-only. Run analyses on several companies to build a diversified book.</p></div>
     <div class="grid2">
-      <div class="card"><h3>Risk limits</h3><table>${p.checks.map((c) => `<tr><td>${esc(c.rule)}</td><td>${esc(c.value)}</td><td class="${c.ok ? "ok" : "no"}">${c.ok ? "✓ within" : "✗ breached"}</td></tr>`).join("")}</table></div>
-      <div class="card"><h3>Stress tests</h3><table><tr><th>Scenario</th><th class="num">Portfolio impact</th><th></th></tr>
-        ${p.stress.map((s) => `<tr><td>${esc(s.name)}<div class="small muted">${esc(s.desc)}</div></td><td class="num">${pct(s.pnlPct, 2)}</td><td class="${s.withinLimit ? "ok" : "no"}">${s.withinLimit ? "within limit" : "breach"}</td></tr>`).join("")}</table></div>
+      <div class="card"><h3>Risk limits</h3>${tbl([{ h: "Rule", lead: true }, { h: "Current" }, { h: "Status" }], p.checks.map((c) => [esc(c.rule), esc(c.value), { html: c.ok ? "✓ within" : "✗ breached", cls: c.ok ? "ok" : "no" }]))}</div>
+      <div class="card"><h3>Stress tests</h3>${tbl([{ h: "Scenario", lead: true }, { h: "Portfolio impact", cls: "num" }, { h: "Result" }], p.stress.map((s) => [`${esc(s.name)}<div class="small muted">${esc(s.desc)}</div>`, pct(s.pnlPct, 2), { html: s.withinLimit ? "within limit" : "breach", cls: s.withinLimit ? "ok" : "no" }]))}</div>
     </div>
     <div class="grid2">
-      <div class="card"><h3>Positions</h3><table><tr><th>Stock</th><th>Sector</th><th class="num">Shares</th><th class="num">Value</th><th class="num">Weight</th><th class="num">P(beat)</th></tr>
-        ${p.positions.map((x) => `<tr><td>${esc(x.symbol)}</td><td>${esc(x.sector)}</td><td class="num">${x.shares}</td><td class="num">${inr(x.value)}</td><td class="num">${pct(x.weight, 1)}</td><td class="num">${pct(x.probability)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No positions yet: the desk only buys when a forecast has a real edge.</td></tr>`}</table></div>
+      <div class="card"><h3>Positions</h3>${tbl([{ h: "Stock", lead: true }, { h: "Sector" }, { h: "Shares", cls: "num" }, { h: "Value", cls: "num" }, { h: "Weight", cls: "num" }, { h: "P(beat)", cls: "num" }], p.positions.map((x) => [esc(x.symbol), esc(x.sector), x.shares, inr(x.value), pct(x.weight, 1), pct(x.probability)]), "No positions yet: the desk only buys when a forecast has a real edge.")}</div>
       <div class="card"><h3>Sector exposure</h3>${sec.map(([s, w]) => `<div class="small">${esc(s)} ${pct(w, 1)}<div class="bar" style="width:${Math.min(100, (w / 0.3) * 100)}%"></div></div>`).join("") || `<span class="muted">None</span>`}
         <p class="small muted">Bar = share of the 30% sector cap.</p></div>
     </div>
-    <div class="card"><h3>Paper trade log</h3><table><tr><th>Time</th><th>Side</th><th>Stock</th><th class="num">Shares</th><th class="num">Price</th><th>Reason</th></tr>
-      ${p.trades.map((t) => `<tr><td class="small">${new Date(t.at).toLocaleString()}</td><td class="${t.side === "BUY" ? "ok" : "no"}">${t.side}</td><td>${esc(t.symbol)}</td><td class="num">${t.shares}</td><td class="num">${inr(t.price)}</td><td class="small">${esc(t.reason)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No trades yet</td></tr>`}</table></div>
+    <div class="card"><h3>Paper trade log</h3>${tbl([{ h: "Stock", lead: true }, { h: "Side" }, { h: "Shares", cls: "num" }, { h: "Price", cls: "num" }, { h: "Time", cls: "small" }, { h: "Reason", cls: "small", long: true }], p.trades.map((t) => [esc(t.symbol), { html: t.side, cls: t.side === "BUY" ? "ok" : "no" }, t.shares, inr(t.price), new Date(t.at).toLocaleString(), esc(t.reason)]), "No trades yet")}</div>
     <div class="card small muted">${esc(CFG.disclaimer)}</div>`;
 }
 

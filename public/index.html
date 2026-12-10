@@ -2,13 +2,21 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0b0d" />
+  <meta name="color-scheme" content="dark" />
   <title>AI Research Desk: signal in the noise</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="disclaimer" id="disclaimer"></div>
-  <header>
+  <div class="disclaimer" id="disclaimerBar">
+    <span id="disclaimer"></span>
+    <button id="disclaimerMore" class="link-btn" aria-expanded="false" aria-controls="disclaimerBar">Read more</button>
+  </div>
+  <header class="topbar">
+    <button id="menuBtn" class="icon-btn" aria-label="Open feed and history" aria-controls="drawer" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+    </button>
     <div class="brand">
       <h1>AI Research Desk</h1>
       <span class="sub">Right, sourced and hard to fool · NSE research for first-time investors</span>
@@ -19,31 +27,45 @@
     </div>
   </header>
 
-  <main>
-    <aside class="side">
-      <section class="card">
-        <h3>1 · Pick a company</h3>
-        <select id="symbol"></select>
-        <input id="customSymbol" placeholder="or any NSE symbol, e.g. TATAMOTORS" />
-        <div class="row">
+  <main class="layout">
+    <!-- Primary action: always visible (inline on mobile/tablet, top of the sidebar on desktop) -->
+    <section class="card picker" id="picker">
+      <h3>1 · Pick a company</h3>
+      <div class="picker-form">
+        <label class="field"><span class="sr-only">Company</span><select id="symbol"></select></label>
+        <label class="field"><span class="sr-only">Any NSE symbol</span><input id="customSymbol" placeholder="Any NSE symbol, e.g. TATAMOTORS" autocapitalize="characters" autocomplete="off" /></label>
+        <div class="row actions">
           <button id="analyzeBtn" class="primary">Run analysis</button>
-          <button id="refreshBtn" title="Force refetch of live data">Refetch data</button>
+          <button id="refreshBtn" aria-describedby="refreshHint">Refetch live data</button>
         </div>
-        <ol id="steps" class="steps"></ol>
-      </section>
+      </div>
+      <p id="refreshHint" class="hint">“Refetch” ignores the 10-minute cache and pulls fresh prices and news.</p>
+      <ol id="steps" class="steps"></ol>
+    </section>
 
+    <!-- Secondary: feed injection + history. Sidebar on desktop, slide-in drawer below 1024px -->
+    <aside class="side" id="drawer" aria-label="Feed and history">
+      <div class="drawer-head">
+        <b>Feed &amp; history</b>
+        <button id="drawerClose" class="icon-btn" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
       <section class="card">
         <h3>2 · Add an item to the feed</h3>
         <p class="hint">Judges: inject news, a filing, a rumour or a poisoned document, then re-run.</p>
         <div class="shocks" id="shocks"></div>
-        <label>Applies to
-          <select id="fScope"><option value="MARKET">Whole market (macro)</option></select>
-        </label>
-        <input id="fTitle" placeholder="Headline" />
-        <input id="fPublisher" placeholder="Publisher (e.g. Reserve Bank of India, Reuters, Telegram)" />
-        <input id="fUrl" placeholder="Source URL (optional, used to verify the publisher)" />
-        <textarea id="fText" rows="5" placeholder="Body text (HTML allowed: hidden content is detected)"></textarea>
-        <button id="addBtn" class="primary">Add to feed &amp; verify</button>
+        <div class="feed-form">
+          <label class="field wide">Applies to
+            <select id="fScope"><option value="MARKET">Whole market (macro)</option></select>
+          </label>
+          <label class="field"><span class="sr-only">Headline</span><input id="fTitle" placeholder="Headline" /></label>
+          <label class="field"><span class="sr-only">Publisher</span><input id="fPublisher" placeholder="Publisher, e.g. Reuters" /></label>
+          <label class="field wide"><span class="sr-only">Source URL</span><input id="fUrl" type="url" inputmode="url" placeholder="Source URL (optional)" /></label>
+          <label class="field wide"><span class="sr-only">Body text</span><textarea id="fText" rows="5" placeholder="Body text (HTML allowed)"></textarea></label>
+        </div>
+        <p class="hint">The publisher and URL decide how far the item is trusted (e.g. Reserve Bank of India, Reuters, a Telegram channel). Hidden HTML and injected instructions are detected.</p>
+        <button id="addBtn" class="primary block">Add to feed &amp; verify</button>
         <div id="addResult"></div>
       </section>
 
@@ -52,27 +74,40 @@
         <ul id="history" class="history"></ul>
       </section>
     </aside>
+    <div class="scrim" id="scrim" hidden></div>
 
     <section class="content">
-      <nav class="tabs" id="tabs">
-        <button data-tab="forecast" class="active">Forecast</button>
-        <button data-tab="explain">Explain simply</button>
-        <button data-tab="debate">Agent debate</button>
-        <button data-tab="sources">Sources &amp; verification</button>
-        <button data-tab="portfolio">Paper portfolio</button>
+      <!-- Primary sections: top tabs on tablet/desktop, bottom tab bar on mobile -->
+      <nav class="tabs" id="tabs" role="tablist" aria-label="Analysis sections">
+        <button data-tab="forecast" class="active" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>
+          <span class="full">Forecast</span><span class="short">Forecast</span></button>
+        <button data-tab="explain" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>
+          <span class="full">Explain simply</span><span class="short">Explain</span></button>
+        <button data-tab="debate" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 7h14M5 7l-3 7a3 3 0 006 0zM19 7l-3 7a3 3 0 006 0z"/></svg>
+          <span class="full">Agent debate</span><span class="short">Debate</span></button>
+        <button data-tab="sources" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span class="full">Sources &amp; verification</span><span class="short">Sources</span></button>
+        <button data-tab="portfolio" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v13H3zM8 7V4h8v3"/></svg>
+          <span class="full">Paper portfolio</span><span class="short">Portfolio</span></button>
       </nav>
-      <div id="view" class="view">
+      <div id="view" class="view" role="tabpanel">
         <div class="empty">
           <h2>Signal in the noise</h2>
           <p>Pick a company and run an analysis. A team of AI agents reads live NSE prices, fundamentals and news,
           debates the outlook, commits to a probability, cites every claim, keeps out rumours and manipulation,
           and manages a <b>paper</b> portfolio within strict risk limits.</p>
+          <p class="drawer-hint">Open <b>☰ Feed &amp; history</b> to add a news item or open an earlier forecast.</p>
         </div>
       </div>
     </section>
   </main>
 
-  <div id="pop" class="pop hidden"></div>
+  <div id="pop" class="pop hidden" role="dialog" aria-label="Source for this fact"></div>
   <script src="app.js"></script>
 </body>
 </html>
