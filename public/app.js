@@ -18,7 +18,7 @@ async function init() {
   CFG = await api("/api/config");
   $("#disclaimer").textContent = "⚠ " + CFG.disclaimer;
   $("#mode").textContent = CFG.llm ? `Agents: ${CFG.model}` : "Offline rule-based mode (no API key)";
-  updateCost(CFG.usage);
+  updateCost(CFG);
   $("#symbol").innerHTML = CFG.universe.map((u) => `<option value="${u.symbol}">${esc(u.name)} · ${u.sector}</option>`).join("");
   $("#fScope").innerHTML += CFG.universe.map((u) => `<option value="${u.symbol}">${esc(u.name)}</option>`).join("");
   const shocks = await api("/api/shocks");
@@ -39,8 +39,11 @@ async function init() {
   loadHistory();
 }
 
-function updateCost(u) {
-  if (u) $("#cost").textContent = `LLM calls ${u.calls} · ≈$${(u.usd || 0).toFixed(3)}`;
+function updateCost(cfg) {
+  const u = cfg?.usage, t = cfg?.tts?.usage;
+  if (!u) return;
+  const voice = cfg.tts?.provider === "gnani" && t?.chars ? ` · Voice ${t.chars.toLocaleString("en-IN")} chars ≈₹${t.inr.toFixed(2)}` : "";
+  $("#cost").textContent = `LLM calls ${u.calls} · ≈${(u.usd || 0).toFixed(3)}${voice}`;
 }
 
 async function run(force) {
@@ -58,7 +61,7 @@ async function run(force) {
     if (j.status === "error") throw new Error(j.error);
     await openRun(j.runId);
     loadHistory();
-    updateCost((await api("/api/config")).usage);
+    updateCost(await api("/api/config"));
   } catch (e) {
     $("#steps").innerHTML += `<li class="err">Error: ${esc(e.message)}</li>`;
   } finally {
@@ -165,27 +168,127 @@ function renderForecast() {
 
 function renderExplain() {
   const x = RUN.explanation;
+  const langs = CFG.tts?.languages || [{ code: "en-IN", name: "English", native: "English" }, { code: "hi-IN", name: "Hindi", native: "हिंदी" }];
+  const off = (l) => l.needsLlm && !CFG.llm;
+  const opts = langs.map((l) => `<option value="${l.code}" ${off(l) ? "disabled" : ""} ${l.code === VOICE.lang ? "selected" : ""}>${esc(l.native)}${l.native !== l.name ? ` · ${esc(l.name)}` : ""}${off(l) ? " (needs AI agents)" : ""}</option>`).join("");
+  const by = CFG.tts?.provider === "gnani" ? `Voice: Gnani Vachana (${esc(CFG.tts.voice)})` : "Voice: your browser's built-in speech";
   $("#view").innerHTML = `
     <div class="card"><h2 style="margin-top:0">${esc(x.headline)}</h2>
       <p>${inlineCites(x.plain_english)}</p>
       <h3>What this means for you</h3><p>${inlineCites(x.what_it_means_for_you)}</p>
-      <div class="row"><button id="speakEn">🔊 Listen (English)</button><button id="speakHi">🔊 सुनें (Hindi)</button><button id="stop">Stop</button></div>
+      <div class="row voice"><label class="small muted" for="voiceLang">Listen in</label><select id="voiceLang">${opts}</select>
+        <button id="listen" class="primary">🔊 Listen</button><button id="stop">Stop</button></div>
+      <div id="voiceStatus" class="small muted">${by}</div>
     </div>
+    <div class="card hidden" id="translationCard"><h3 id="translationTitle"></h3><p id="translationText" class="hindi"></p>
+      <div class="small muted">Translated by AI from the English explanation above. Every number was checked against the English text.</div></div>
     <div class="card"><h3>हिंदी में सारांश</h3><p class="hindi">${inlineCites(x.hindi_summary)}</p></div>
     <div class="card"><h3>Words you might not know</h3><table>${x.glossary.map((g) => `<tr><th>${esc(g.term)}</th><td>${esc(g.meaning)}</td></tr>`).join("")}</table></div>
     <div class="card small muted">${esc(RUN.disclaimer)}</div>`;
-  const speak = (text, lang) => {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text.replace(/\[F\d+(,\s*F\d+)*\]/g, ""));
-    u.lang = lang;
-    const v = speechSynthesis.getVoices().find((v) => v.lang === lang) || speechSynthesis.getVoices().find((v) => v.lang.startsWith(lang.slice(0, 2)));
-    if (v) u.voice = v;
-    u.rate = 0.95;
-    speechSynthesis.speak(u);
+  const t = RUN.translations?.[VOICE.lang];
+  if (t) showTranslation(VOICE.lang, t.summary);
+  $("#voiceLang").onchange = (e) => {
+    VOICE.lang = e.target.value;
+    const tr = RUN.translations?.[VOICE.lang];
+    tr ? showTranslation(VOICE.lang, tr.summary) : $("#translationCard").classList.add("hidden");
   };
-  $("#speakEn").onclick = () => speak(`${x.headline}. ${x.plain_english} ${x.what_it_means_for_you} ${RUN.disclaimer}`, "en-IN");
-  $("#speakHi").onclick = () => speak(x.hindi_summary.replace(/\[F\d+(,\s*F\d+)*\]/g, ""), "hi-IN");
-  $("#stop").onclick = () => speechSynthesis.cancel();
+  $("#listen").onclick = listen;
+  $("#stop").onclick = stopVoice;
+}
+
+// ---------- voice ----------
+// Server voice (Gnani) when configured; otherwise, or if it fails, the browser's own speech synthesis.
+const VOICE = { lang: "en-IN", audio: new Audio(), urls: new Map() };
+const langInfo = (code) => (CFG.tts?.languages || []).find((l) => l.code === code) || { code, name: code, native: code };
+const voiceStatus = (m) => { const el = $("#voiceStatus"); if (el) el.textContent = m; };
+
+function stopVoice() {
+  VOICE.audio.pause();
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+function showTranslation(lang, text) {
+  const card = $("#translationCard");
+  if (!card) return;
+  const l = langInfo(lang);
+  $("#translationTitle").textContent = `Summary in ${l.native} (${l.name})`;
+  $("#translationText").textContent = text;
+  $("#translationText").lang = lang.slice(0, 2);
+  card.classList.remove("hidden");
+}
+
+// A short silent clip played inside the click handler, so browsers allow the real audio to start
+// later, after the (possibly slow) translation and synthesis requests finish.
+let SILENCE = null;
+function silentWav() {
+  if (SILENCE) return SILENCE;
+  const n = 800, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 16000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+  return (SILENCE = URL.createObjectURL(new Blob([buf], { type: "audio/wav" })));
+}
+
+function browserSpeak(text, lang) {
+  if (!("speechSynthesis" in window)) return false;
+  const voices = speechSynthesis.getVoices();
+  const v = voices.find((x) => x.lang === lang) || voices.find((x) => x.lang.startsWith(lang.slice(0, 2)));
+  // English and Hindi can use the browser default; other languages need a matching installed voice.
+  if (!v && !["en-IN", "hi-IN"].includes(lang)) return false;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = lang;
+  if (v) u.voice = v;
+  u.rate = 0.95;
+  speechSynthesis.speak(u);
+  return true;
+}
+
+async function listen() {
+  const lang = $("#voiceLang").value, runId = RUN.id, key = `${runId}|${lang}`, l = langInfo(lang);
+  const btn = $("#listen");
+  stopVoice();
+  const gnani = CFG.tts?.provider === "gnani";
+  if (gnani && !VOICE.urls.has(key)) { VOICE.audio.src = silentWav(); VOICE.audio.play().catch(() => {}); }
+  btn.disabled = true;
+  let note = "";
+  try {
+    voiceStatus(l.needsLlm && !RUN.translations?.[lang] ? `Translating into ${l.name}…` : "Preparing…");
+    const sp = await api("/api/speech", { runId, lang });
+    if (sp.display) {
+      RUN.translations = { ...RUN.translations, [lang]: { summary: sp.display } };
+      if (RUN.id === runId) showTranslation(lang, sp.display);
+    }
+    if (gnani) {
+      try {
+        let url = VOICE.urls.get(key);
+        if (!url) {
+          voiceStatus(`Generating the ${l.name} voice…`);
+          const r = await fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ runId, lang }) });
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+          url = URL.createObjectURL(await r.blob());
+          VOICE.urls.set(key, url);
+          api("/api/config").then(updateCost).catch(() => {});
+        }
+        VOICE.audio.src = url;
+        try {
+          await VOICE.audio.play();
+          voiceStatus(`Playing in ${l.name} · Gnani Vachana voice (${CFG.tts.voice})`);
+        } catch {
+          voiceStatus("The voice is ready: press Listen again to play it.");
+        }
+        return;
+      } catch (e) {
+        note = `Server voice unavailable (${e.message}). `;
+      }
+    }
+    voiceStatus(browserSpeak(sp.text, lang) ? `${note}Playing in ${l.name} · your browser's voice` : `${note}Your browser has no ${l.name} voice installed.`);
+  } catch (e) {
+    voiceStatus(`Could not prepare the ${l.name} read-out: ${e.message}`);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function renderDebate() {

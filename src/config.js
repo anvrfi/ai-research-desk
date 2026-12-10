@@ -69,3 +69,40 @@ export const DISCLAIMER =
   "Educational research only, not investment advice. AI forecasts are probabilities, not promises, and can be wrong. " +
   "All trades shown are simulated paper trades with no real money. Past performance does not guarantee future returns. " +
   "Consult a SEBI-registered investment adviser before making investment decisions.";
+
+// The same disclaimer in Hindi, spoken at the end of every Hindi read-out.
+export const DISCLAIMER_HI =
+  "यह केवल शिक्षा के लिए शोध है, निवेश सलाह नहीं। AI के अनुमान संभावनाएँ हैं, वादे नहीं, और गलत भी हो सकते हैं। " +
+  "दिखाए गए सभी सौदे काल्पनिक पेपर ट्रेड हैं, इनमें असली पैसा नहीं लगा है। पिछला प्रदर्शन भविष्य के रिटर्न की गारंटी नहीं है। " +
+  "निवेश का कोई भी फ़ैसला लेने से पहले किसी SEBI-पंजीकृत निवेश सलाहकार से सलाह लें।";
+
+// Languages the desk can speak. English and Hindi come from the explainer agent;
+// the others are translated on demand from the English explanation (needs the LLM).
+export const LANGUAGES = {
+  "en-IN": { name: "English", native: "English", source: "explainer" },
+  "hi-IN": { name: "Hindi", native: "हिंदी", source: "explainer" },
+  "ta-IN": { name: "Tamil", native: "தமிழ்", source: "translation" },
+  "te-IN": { name: "Telugu", native: "తెలుగు", source: "translation" },
+  "kn-IN": { name: "Kannada", native: "ಕನ್ನಡ", source: "translation" },
+  "ml-IN": { name: "Malayalam", native: "മലയാളം", source: "translation" },
+  "mr-IN": { name: "Marathi", native: "मराठी", source: "translation" },
+  "bn-IN": { name: "Bengali", native: "বাংলা", source: "translation" },
+  "gu-IN": { name: "Gujarati", native: "ગુજરાતી", source: "translation" },
+  "pa-IN": { name: "Punjabi", native: "ਪੰਜਾਬੀ", source: "translation" },
+};
+
+// Text-to-speech through Gnani Vachana (https://docs.gnani.ai). Without GNANI_API_KEY the
+// browser's built-in speech synthesis is used instead.
+export const TTS = {
+  url: process.env.GNANI_TTS_URL || "https://api.vachana.ai/api/v1/tts/inference",
+  model: process.env.GNANI_TTS_MODEL || "timbre-v3.0",
+  voice: process.env.GNANI_TTS_VOICE || "Sunaina", // timbre-v3.0 voices speak all 10 languages
+  sampleRate: 24000,
+  bitrate: "64k", // mp3: ~8 KB per second of speech
+  maxChunkChars: 1900, // Gnani accepts at most 2,048 characters per request
+  minGapMs: Number(process.env.GNANI_MIN_GAP_MS ?? 1100), // ~1 request per second per key
+  retryMs: Number(process.env.GNANI_RETRY_MS ?? 1500),
+  timeoutMs: 30_000,
+  dailyCharLimit: Number(process.env.GNANI_DAILY_CHAR_LIMIT || 200_000), // protects the credit (~₹360/day max)
+  inrPer10kChars: 18, // list price, excluding GST
+};

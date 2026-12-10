@@ -9,9 +9,17 @@ services:
     envVars:
       - key: ANTHROPIC_API_KEY
         sync: false
+      - key: GNANI_API_KEY
+        sync: false
       - key: NODE_VERSION
         value: "22"
       - key: DESK_MODEL
         value: "claude-haiku-5-5"
       - key: DESK_FALLBACKS
         value: "off"
+      - key: GNANI_API_KEY
+        sync: false
+      - key: GNANI_TTS_VOICE
+        value: "Sunaina"
+      - key: TRUST_PROXY
+        value: "1"

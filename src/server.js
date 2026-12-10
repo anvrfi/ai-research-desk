@@ -6,10 +6,14 @@ import * as store from "./store.js";
 import { analyze, addDocument, currentPrices } from "./pipeline.js";
 import { snapshot, resetPortfolio } from "./portfolio.js";
 import { llmEnabled, usage } from "./llm.js";
-import { UNIVERSE, DISCLAIMER, LLM, RISK } from "./config.js";
+import { UNIVERSE, DISCLAIMER, LLM, RISK, LANGUAGES, TTS } from "./config.js";
+import { synthesize, ttsEnabled, ttsUsage } from "./tts.js";
+import { speechFor } from "./speech.js";
 
 store.load();
 const app = express();
+// Behind a reverse proxy (Render, nginx) set TRUST_PROXY=1 so per-visitor limits see the real IP.
+if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.resolve("public")));
 
@@ -32,8 +36,16 @@ const normSymbol = (s) => {
   return s && !s.includes(".") && !s.startsWith("^") ? `${s}.NS` : s;
 };
 
+const ttsConfig = () => ({
+  provider: ttsEnabled() ? "gnani" : "browser",
+  voice: TTS.voice,
+  model: TTS.model,
+  languages: Object.entries(LANGUAGES).map(([code, l]) => ({ code, name: l.name, native: l.native, needsLlm: l.source === "translation" })),
+  usage: ttsUsage,
+});
+
 app.get("/api/config", (_req, res) =>
-  res.json({ universe: UNIVERSE, disclaimer: DISCLAIMER, llm: llmEnabled(), model: LLM.model, risk: RISK, usage })
+  res.json({ universe: UNIVERSE, disclaimer: DISCLAIMER, llm: llmEnabled(), model: LLM.model, risk: RISK, usage, tts: ttsConfig() })
 );
 
 app.post("/api/analyze", (req, res) => {
@@ -85,6 +97,47 @@ app.post("/api/feed", async (req, res) => {
   const scope = b.scope === "MARKET" || !b.scope ? "MARKET" : normSymbol(b.scope);
   const doc = await addDocument({ ...b, scope, kind: b.kind || (scope === "MARKET" ? "macro" : "news") }, "user");
   res.json(publicDoc(doc));
+});
+
+// ---- Voice: the server only speaks text from runs it produced, never free text, so the
+// voice credit cannot be spent on arbitrary input. Per-visitor limit on top of the daily cap.
+const voiceHits = new Map();
+function voiceLimit(req, res, next) {
+  const now = Date.now(), windowMs = 10 * 60e3, max = 40;
+  const hits = (voiceHits.get(req.ip) || []).filter((t) => now - t < windowMs);
+  if (hits.length >= max) return res.status(429).json({ error: "Too many voice requests; try again in a few minutes" });
+  hits.push(now);
+  voiceHits.set(req.ip, hits);
+  if (voiceHits.size > 5000) voiceHits.clear();
+  next();
+}
+const findRun = (id) => store.allRuns().find((x) => x.id === id);
+const sendError = (res, e) => res.status(e.status || 500).json({ error: e.message });
+
+// Text the desk will speak for a run in a language (translates on demand for regional languages).
+app.post("/api/speech", voiceLimit, async (req, res) => {
+  const run = findRun(req.body?.runId);
+  if (!run) return res.status(404).json({ error: "No such run" });
+  try {
+    res.json(await speechFor(run, req.body?.lang));
+  } catch (e) {
+    sendError(res, e);
+  }
+});
+
+// Audio (mp3) for a run in a language, through Gnani. The browser falls back to its own voice on error.
+app.post("/api/tts", voiceLimit, async (req, res) => {
+  if (!ttsEnabled()) return res.status(503).json({ error: "Server voice is not configured" });
+  const run = findRun(req.body?.runId);
+  if (!run) return res.status(404).json({ error: "No such run" });
+  try {
+    const { text } = await speechFor(run, req.body?.lang);
+    const { audio, cached } = await synthesize(text, req.body.lang);
+    res.set({ "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=86400", "X-TTS-Cached": cached ? "1" : "0" }).send(audio);
+  } catch (e) {
+    if (!e.status || e.status >= 500) console.warn("tts:", e.message);
+    sendError(res, e);
+  }
 });
 
 app.get("/api/shocks", (_req, res) => {

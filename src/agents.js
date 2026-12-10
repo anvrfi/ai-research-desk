@@ -273,9 +273,10 @@ async function explainLLM(ctx, verdict) {
     effort: "low",
     system: `You explain stock research to a first-time investor in India who has never read a financial report. Short sentences, no jargon (or explain it), everyday analogies are welcome.
 Rules: say clearly this is a probability, not a promise; never tell the reader to buy or sell; mention that this is education, not advice; keep fact references like [F3] after the sentences they support, using only ids given.
+Always write the forecast probability as a whole-number percentage exactly as given (for example "52%"), in every field including the Hindi summary. Never write it as a decimal like 0.52. You may add "about 52 out of 100" after the percentage to explain it, but never instead of it.
 plain_english: 4-6 sentences on what the desk thinks and why. what_it_means_for_you: 2-3 sentences on how a beginner should think about this (risk, diversification, time horizon), with no recommendation.
 hindi_summary: the same message in simple Hindi (Devanagari), 3-4 sentences. glossary: 3-5 terms used.`,
-    user: `Company: ${ctx.meta.name}. Verdict: ${JSON.stringify({ thesis: verdict.thesis, stance: verdict.stance, probability: verdict.probability_beat_index, drivers: verdict.key_drivers, risks: verdict.key_risks, change: verdict.change_vs_previous })}\n\nFacts:\n${factsBlock(ctx.facts)}`,
+    user: `Company: ${ctx.meta.name}. Verdict: ${JSON.stringify({ thesis: verdict.thesis, stance: verdict.stance, probability_beat_nifty_4w: `${Math.round(verdict.probability_beat_index * 100)}%`, drivers: verdict.key_drivers, risks: verdict.key_risks, change: verdict.change_vs_previous })}\n\nFacts:\n${factsBlock(ctx.facts)}`,
     schema: EXPLAIN_SCHEMA,
   });
 }
@@ -284,7 +285,7 @@ function offlineExplain(ctx, v) {
   const pc = Math.round(v.probability_beat_index * 100);
   return {
     headline: `${ctx.meta.name}: ${pc}% chance of beating the market over the next 4 weeks`,
-    plain_english: `Our desk thinks there is about a ${pc} in 100 chance that ${ctx.meta.name} does better than the NIFTY 50 (India's top-50 stock index) over the next 4 weeks. That also means a ${100 - pc} in 100 chance it does not. ${v.key_drivers[0] ? `The main reason for optimism: ${v.key_drivers[0].point} [${v.key_drivers[0].fact_ids[0]}]` : ""} ${v.key_risks[0] ? `The main worry: ${v.key_risks[0].point} [${v.key_risks[0].fact_ids[0]}]` : ""}`,
+    plain_english: `Our desk thinks there is about a ${pc}% chance (${pc} out of 100) that ${ctx.meta.name} does better than the NIFTY 50 (India's top-50 stock index) over the next 4 weeks. That also means a ${100 - pc}% chance it does not. ${v.key_drivers[0] ? `The main reason for optimism: ${v.key_drivers[0].point} [${v.key_drivers[0].fact_ids[0]}]` : ""} ${v.key_risks[0] ? `The main worry: ${v.key_risks[0].point} [${v.key_risks[0].fact_ids[0]}]` : ""}`,
     what_it_means_for_you: "A forecast like this is closer to a weather report than a guarantee. Beginners usually do better spreading money across many companies and holding for years. This is education, not advice.",
     hindi_summary: `हमारे विश्लेषण के अनुसार ${ctx.meta.name} के अगले 4 हफ्तों में NIFTY 50 से बेहतर प्रदर्शन करने की संभावना लगभग ${pc}% है। यह एक संभावना है, गारंटी नहीं। यह केवल शिक्षा के लिए है, निवेश सलाह नहीं।`,
     glossary: [

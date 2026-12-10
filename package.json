@@ -4,7 +4,7 @@
   "description": "Autonomous multi-agent AI research desk for Indian equities: cited, calibrated and manipulation-resistant",
   "main": "src/server.js",
   "scripts": {
-    "test": "node tests/shock.test.mjs",
+    "test": "node tests/shock.test.mjs && node tests/tts.test.mjs",
     "start": "node src/server.js",
     "live": "node tests/live-run.mjs"
   },

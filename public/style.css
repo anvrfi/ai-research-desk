@@ -87,3 +87,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .kpi div { background: #f4f6fa; padding: 8px 12px; border-radius: 8px; min-width: 120px; }
 .kpi b { display: block; font-size: 18px; }
 .result { margin-top: 8px; font-size: 12px; padding: 8px; border-radius: 6px; background: #f4f6fa; }
+
+/* Voice read-out */
+.card.hidden { display: none; }
+.row.voice { align-items: center; flex-wrap: wrap; margin-top: 10px; }
+#voiceStatus { margin-top: 6px; min-height: 1.2em; }
+.row.voice select { width: auto; margin-bottom: 0; }
